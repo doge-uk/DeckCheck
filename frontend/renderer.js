@@ -29,7 +29,15 @@ const elements = {
   modalFolderPath: document.getElementById('modalFolderPath'),
   modalChooseFolder: document.getElementById('modalChooseFolder'),
   confirmFolderBtn: document.getElementById('confirmFolderBtn'),
-  cancelFolderBtn: document.getElementById('cancelFolderBtn')
+  cancelFolderBtn: document.getElementById('cancelFolderBtn'),
+  reencodeModal: document.getElementById('reencodeModal'),
+  reencodeFileList: document.getElementById('reencodeFileList'),
+  reencodeBtn: document.getElementById('reencodeBtn'),
+  cancelReencodeBtn: document.getElementById('cancelReencodeBtn'),
+  selectAllBtn: document.getElementById('selectAllBtn'),
+  selectNoneBtn: document.getElementById('selectNoneBtn'),
+  reencodeCount: document.getElementById('reencodeCount'),
+  reencodeButton: document.getElementById('reencodeButton')
 };
 
 let selectedFolderPath = '';
@@ -258,6 +266,7 @@ function renderDetails() {
     elements.detailsView.innerHTML = `
       <div class="detail-block">
         <div class="detail-grid">
+          <div class="detail-row path-row"><span>File path</span><strong title="${escapeHtml(fileResult.path)}">${escapeHtml(fileResult.path)}</strong></div>
           <div class="detail-row"><span>Format</span><strong>${formatValue(fileResult.format)}</strong></div>
           <div class="detail-row"><span>Bit depth</span><strong>${formatValue(fileResult.bit_depth)} bit</strong></div>
           <div class="detail-row"><span>Sample rate</span><strong>${formatValue(fileResult.sample_rate)} Hz</strong></div>
@@ -404,6 +413,68 @@ async function bootstrap() {
   }
   
   renderFiles();
+
+    // Re-encode button in toolbar or sidebar
+  const reencodeBtn = document.getElementById('reencodeButton');
+  if (reencodeBtn) {
+    reencodeBtn.addEventListener('click', openReencodeModal);
+  }
+  
+  // Modal buttons
+  if (elements.selectAllBtn) {
+    elements.selectAllBtn.addEventListener('click', () => {
+      document.querySelectorAll('.reencode-checkbox').forEach(cb => cb.checked = true);
+      updateReencodeCount();
+    });
+  }
+  
+  if (elements.selectNoneBtn) {
+    elements.selectNoneBtn.addEventListener('click', () => {
+      document.querySelectorAll('.reencode-checkbox').forEach(cb => cb.checked = false);
+      updateReencodeCount();
+    });
+  }
+  
+  if (elements.reencodeFileList) {
+    elements.reencodeFileList.addEventListener('change', (e) => {
+      if (e.target.classList.contains('reencode-checkbox')) {
+        updateReencodeCount();
+      }
+    });
+  }
+  
+  if (elements.reencodeBtn) {
+    elements.reencodeBtn.addEventListener('click', async () => {
+      const paths = getSelectedReencodePaths();
+      if (paths.length === 0) {
+        if (elements.statusText) elements.statusText.textContent = 'No files selected.';
+        return;
+      }
+      
+      elements.reencodeBtn.disabled = true;
+      elements.reencodeBtn.textContent = 'Encoding...';
+      if (elements.statusText) elements.statusText.textContent = 'Re-encoding files...';
+      
+      try {
+        const results = await window.boothunready.reencodeFiles(paths);
+        const succeeded = results.filter(r => r.status === 'ok').length;
+        const failed = results.filter(r => r.status === 'error').length;
+        if (elements.statusText) {
+          elements.statusText.textContent = `Re-encode complete. ${succeeded} ok, ${failed} failed.`;
+        }
+        closeReencodeModal();
+      } catch (error) {
+        if (elements.statusText) elements.statusText.textContent = error.message || 'Re-encode failed.';
+      } finally {
+        elements.reencodeBtn.disabled = false;
+        elements.reencodeBtn.textContent = 'Re-encode Selected';
+      }
+    });
+  }
+  
+  if (elements.cancelReencodeBtn) {
+    elements.cancelReencodeBtn.addEventListener('click', closeReencodeModal);
+  }
 }
 
 // Window controls
@@ -458,3 +529,53 @@ async function runScan() {
 bootstrap().catch((error) => {
   if (elements.statusText) elements.statusText.textContent = error.message || 'Failed to initialize the app.';
 });
+
+function getIncompatibleWavFiles() {
+  return (state.results || []).filter(fileResult => {
+    const fileName = fileResult.path.split(/[\\/]/).pop() || '';
+    if (!fileName.toLowerCase().endsWith('.wav')) return false;
+    
+    const compatibility = fileResult.compatibility || {};
+    const devicesToCheck = state.selectedDevices.length > 0 ? state.selectedDevices : Object.keys(compatibility);
+    return devicesToCheck.some(device => !compatibility[device]?.compatible);
+  });
+}
+
+function openReencodeModal() {
+  const incompatible = getIncompatibleWavFiles();
+  
+  if (elements.reencodeFileList) {
+    if (incompatible.length === 0) {
+      elements.reencodeFileList.innerHTML = '<p class="empty-state">No incompatible WAV files found.</p>';
+    } else {
+      elements.reencodeFileList.innerHTML = incompatible.map((file, idx) => {
+        const fileName = file.path.split(/[\\/]/).pop();
+        return `
+          <label class="reencode-item">
+            <input type="checkbox" class="reencode-checkbox" data-index="${idx}" data-path="${escapeHtml(file.path)}" checked>
+            <span>${escapeHtml(fileName)}</span>
+          </label>
+        `;
+      }).join('');
+    }
+  }
+  
+  updateReencodeCount();
+  if (elements.reencodeModal) elements.reencodeModal.style.display = 'flex';
+}
+
+function closeReencodeModal() {
+  if (elements.reencodeModal) elements.reencodeModal.style.display = 'none';
+}
+
+function getSelectedReencodePaths() {
+  const checkboxes = document.querySelectorAll('.reencode-checkbox:checked');
+  return Array.from(checkboxes).map(cb => cb.dataset.path);
+}
+
+function updateReencodeCount() {
+  const count = getSelectedReencodePaths().length;
+  if (elements.reencodeCount) {
+    elements.reencodeCount.textContent = `${count} selected`;
+  }
+}

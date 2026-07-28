@@ -1,5 +1,6 @@
 mod batch;
 mod config;
+mod encoder;
 mod rekordbox;
 mod report;
 mod scanner;
@@ -10,22 +11,51 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]
 struct Cli {
-    /// The path to the folder to scan
     #[arg(short, long, value_name = "FOLDER_PATH")]
     path: Option<PathBuf>,
 
-    /// Optional: The name of a specific Pioneer DJ device to check compatibility against
     #[arg(short, long, value_name = "DEVICE_NAME")]
     device: Option<String>,
 
-    /// Parse a rekordbox XML file and scan the tracks listed in it
     #[arg(short, long, value_name = "XML_PATH")]
     xml: Option<PathBuf>,
+
+    /// Re-encode specified WAV files to compatible format
+    #[arg(long, value_name = "FILES", num_args = 1..)]
+    reencode: Vec<String>,
 }
 
 fn main() {
     let cli = Cli::parse();
 
+    // Re-encode mode
+    if !cli.reencode.is_empty() {
+        let mut results = Vec::new();
+        for file_path in &cli.reencode {
+            let path = PathBuf::from(file_path);
+            match encoder::reencode_wav(&path) {
+                Ok(output) => {
+                    results.push(serde_json::json!({
+                        "input": file_path,
+                        "output": output.to_string_lossy(),
+                        "status": "ok"
+                    }));
+                }
+                Err(e) => {
+                    results.push(serde_json::json!({
+                        "input": file_path,
+                        "output": null,
+                        "status": "error",
+                        "error": e
+                    }));
+                }
+            }
+        }
+        println!("{}", serde_json::to_string_pretty(&results).unwrap());
+        return;
+    }
+
+    // Normal scan mode
     let all_devices = config::get_devices();
 
     let devices_to_scan = if let Some(ref device_name) = cli.device {
@@ -44,7 +74,6 @@ fn main() {
     };
 
     let results = if let Some(ref xml_path) = cli.xml {
-        // Parse XML and scan those specific files
         match rekordbox::extract_file_paths(xml_path) {
             Ok(paths) => {
                 let mut all_results = Vec::new();
@@ -63,7 +92,7 @@ fn main() {
     } else if let Some(ref folder_path) = cli.path {
         batch::batch_scan(folder_path, &devices_to_scan)
     } else {
-        eprintln!("Error: Provide either --path <FOLDER> or --xml <XML_FILE>");
+        eprintln!("Error: Provide --path <FOLDER>, --xml <XML_FILE>, or --reencode <FILES...>");
         return;
     };
 

@@ -40,7 +40,28 @@
           </div>
         </div>
       </div>
-
+      <!-- Re-encode modal -->
+      <div id="reencodeModal" class="modal" style="display: none;">
+        <div class="modal-content reencode-modal">
+          <h3>Re-encode WAV Files</h3>
+          <p class="modal-desc">Select files to convert to compatible WAV format. Copies get <code>_DC</code> suffix.</p>
+          
+          <div class="reencode-toolbar">
+            <button id="selectAllBtn" class="secondary small">Select All</button>
+            <button id="selectNoneBtn" class="secondary small">Select None</button>
+            <span id="reencodeCount" class="reencode-count">0 selected</span>
+          </div>
+          
+          <div id="reencodeFileList" class="reencode-file-list">
+            <p class="empty-state">No incompatible WAV files found.</p>
+          </div>
+          
+          <div class="modal-buttons">
+            <button id="reencodeBtn" class="primary">Re-encode Selected</button>
+            <button id="cancelReencodeBtn" class="secondary">Close</button>
+          </div>
+        </div>
+      </div>
       <section class="workspace-grid">
         <aside class="side-panel panel">
           <div class="filter-section">
@@ -60,6 +81,7 @@
               <span class="scan-label">Search</span>
               <span class="scan-status" id="scanStatus" style="display: none;">In prog.</span>
             </button>
+            <button id="reencodeButton" class="secondary secondary-block" style="margin-top: 8px;">Re-encode WAVs</button>
           </div>
 
           <div class="sidebar-card">
